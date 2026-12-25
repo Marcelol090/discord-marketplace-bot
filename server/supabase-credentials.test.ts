@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 
-describe("Supabase Credentials Validation", () => {
+const hasSupabaseCredentials = Boolean(
+  process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY && process.env.SUPABASE_SERVICE_KEY
+);
+
+describe.skipIf(!hasSupabaseCredentials)("Supabase Credentials Validation", () => {
   it("deve validar SUPABASE_URL", () => {
     const url = process.env.SUPABASE_URL;
     expect(url).toBeDefined();

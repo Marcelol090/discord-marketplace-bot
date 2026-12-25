@@ -8,7 +8,7 @@ import { eq } from "drizzle-orm";
  * Validates complete flow: Product → Cart → Checkout → Payment → Delivery
  */
 
-describe("Production E2E: Complete Marketplace Flow", () => {
+describe.skipIf(!process.env.DATABASE_URL)("Production E2E: Complete Marketplace Flow", () => {
   let db: any;
   let testUserId: number;
   let testProductId: number;

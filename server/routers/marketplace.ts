@@ -8,33 +8,40 @@ import { OrderService } from "../domain/services/OrderService";
 import { PaymentService } from "../domain/services/PaymentService";
 import { ChannelPostingService } from "../infrastructure/discord/ChannelPostingService";
 
-const productService = container.resolve(ProductService);
-const categoryService = container.resolve(CategoryService);
-const cartService = container.resolve(CartService);
-const orderService = container.resolve(OrderService);
-const paymentService = container.resolve(PaymentService);
+// Resolve lazily on first use: resolving at import time crashes before
+// setupDependencyInjection() runs (and PaymentService requires Stripe env).
+let _productService: ProductService | undefined;
+const getProductService = () => (_productService ??= container.resolve(ProductService));
+let _categoryService: CategoryService | undefined;
+const getCategoryService = () => (_categoryService ??= container.resolve(CategoryService));
+let _cartService: CartService | undefined;
+const getCartService = () => (_cartService ??= container.resolve(CartService));
+let _orderService: OrderService | undefined;
+const getOrderService = () => (_orderService ??= container.resolve(OrderService));
+let _paymentService: PaymentService | undefined;
+const getPaymentService = () => (_paymentService ??= container.resolve(PaymentService));
 const channelPostingService = new ChannelPostingService();
 
 export const marketplaceRouter = router({
   // Products
   products: router({
     list: publicProcedure.query(async () => {
-      return await productService.getActiveProducts();
+      return await getProductService().getActiveProducts();
     }),
 
     listAll: protectedProcedure.query(async ({ ctx }) => {
       if (ctx.user?.role !== "admin") {
         throw new Error("Unauthorized");
       }
-      return await productService.getAllProducts();
+      return await getProductService().getAllProducts();
     }),
 
     getById: publicProcedure.input(z.number()).query(async ({ input }) => {
-      return await productService.getProductById(input);
+      return await getProductService().getProductById(input);
     }),
 
     getByCategory: publicProcedure.input(z.number()).query(async ({ input }) => {
-      return await productService.getProductsByCategory(input);
+      return await getProductService().getProductsByCategory(input);
     }),
 
     create: protectedProcedure
@@ -52,7 +59,7 @@ export const marketplaceRouter = router({
         if (ctx.user?.role !== "admin") {
           throw new Error("Unauthorized");
         }
-        return await productService.createProduct(input);
+        return await getProductService().createProduct(input);
       }),
 
     update: protectedProcedure
@@ -73,7 +80,7 @@ export const marketplaceRouter = router({
           throw new Error("Unauthorized");
         }
         const { id, ...data } = input;
-        return await productService.updateProduct(id, data);
+        return await getProductService().updateProduct(id, data);
       }),
 
     delete: protectedProcedure
@@ -82,7 +89,7 @@ export const marketplaceRouter = router({
         if (ctx.user?.role !== "admin") {
           throw new Error("Unauthorized");
         }
-        await productService.deleteProduct(input);
+        await getProductService().deleteProduct(input);
         return { success: true };
       }),
   }),
@@ -90,11 +97,11 @@ export const marketplaceRouter = router({
   // Categories
   categories: router({
     list: publicProcedure.query(async () => {
-      return await categoryService.getAllCategories();
+      return await getCategoryService().getAllCategories();
     }),
 
     getById: publicProcedure.input(z.number()).query(async ({ input }) => {
-      return await categoryService.getCategoryById(input);
+      return await getCategoryService().getCategoryById(input);
     }),
 
     create: protectedProcedure
@@ -110,7 +117,7 @@ export const marketplaceRouter = router({
         if (ctx.user?.role !== "admin") {
           throw new Error("Unauthorized");
         }
-        return await categoryService.createCategory(input);
+        return await getCategoryService().createCategory(input);
       }),
 
     update: protectedProcedure
@@ -128,7 +135,7 @@ export const marketplaceRouter = router({
           throw new Error("Unauthorized");
         }
         const { id, ...data } = input;
-        return await categoryService.updateCategory(id, data);
+        return await getCategoryService().updateCategory(id, data);
       }),
 
     delete: protectedProcedure
@@ -137,7 +144,7 @@ export const marketplaceRouter = router({
         if (ctx.user?.role !== "admin") {
           throw new Error("Unauthorized");
         }
-        await categoryService.deleteCategory(input);
+        await getCategoryService().deleteCategory(input);
         return { success: true };
       }),
   }),
@@ -145,10 +152,10 @@ export const marketplaceRouter = router({
   // Cart
   cart: router({
     get: protectedProcedure.query(async ({ ctx }) => {
-      const cart = await cartService.getCart(ctx.user!.id);
+      const cart = await getCartService().getCart(ctx.user!.id);
       return {
         items: cart.getItems(),
-        total: await cartService.getCartTotal(ctx.user!.id),
+        total: await getCartService().getCartTotal(ctx.user!.id),
       };
     }),
 
@@ -160,14 +167,14 @@ export const marketplaceRouter = router({
         })
       )
       .mutation(async ({ input, ctx }) => {
-        await cartService.addToCart(ctx.user!.id, input.productId, input.quantity);
+        await getCartService().addToCart(ctx.user!.id, input.productId, input.quantity);
         return { success: true };
       }),
 
     removeItem: protectedProcedure
       .input(z.number())
       .mutation(async ({ input, ctx }) => {
-        await cartService.removeFromCart(ctx.user!.id, input);
+        await getCartService().removeFromCart(ctx.user!.id, input);
         return { success: true };
       }),
 
@@ -179,7 +186,7 @@ export const marketplaceRouter = router({
         })
       )
       .mutation(async ({ input, ctx }) => {
-        await cartService.updateCartItemQuantity(
+        await getCartService().updateCartItemQuantity(
           ctx.user!.id,
           input.productId,
           input.quantity
@@ -188,7 +195,7 @@ export const marketplaceRouter = router({
       }),
 
     clear: protectedProcedure.mutation(async ({ ctx }) => {
-      await cartService.clearCart(ctx.user!.id);
+      await getCartService().clearCart(ctx.user!.id);
       return { success: true };
     }),
   }),
@@ -196,13 +203,13 @@ export const marketplaceRouter = router({
   // Orders
   orders: router({
     list: protectedProcedure.query(async ({ ctx }) => {
-      return await orderService.getOrdersByUserId(ctx.user!.id);
+      return await getOrderService().getOrdersByUserId(ctx.user!.id);
     }),
 
     getById: protectedProcedure
       .input(z.number())
       .query(async ({ input, ctx }) => {
-        const order = await orderService.getOrderById(input);
+        const order = await getOrderService().getOrderById(input);
         if (order?.userId !== ctx.user!.id && ctx.user?.role !== "admin") {
           throw new Error("Unauthorized");
         }
@@ -227,7 +234,7 @@ export const marketplaceRouter = router({
         })
       )
       .mutation(async ({ input, ctx }) => {
-        const order = await orderService.createOrder({
+        const order = await getOrderService().createOrder({
           userId: ctx.user!.id,
           discordUserId: ctx.user!.openId,
           totalAmount: input.totalAmount,
@@ -237,7 +244,7 @@ export const marketplaceRouter = router({
         });
 
         // Clear cart after order creation
-        await cartService.clearCart(ctx.user!.id);
+        await getCartService().clearCart(ctx.user!.id);
 
         return order;
       }),
@@ -256,15 +263,15 @@ export const marketplaceRouter = router({
 
         switch (input.status) {
           case "paid":
-            return await orderService.markOrderAsPaid(input.orderId, "");
+            return await getOrderService().markOrderAsPaid(input.orderId, "");
           case "processing":
-            return await orderService.markOrderAsProcessing(input.orderId);
+            return await getOrderService().markOrderAsProcessing(input.orderId);
           case "shipped":
-            return await orderService.markOrderAsShipped(input.orderId, "");
+            return await getOrderService().markOrderAsShipped(input.orderId, "");
           case "delivered":
-            return await orderService.markOrderAsDelivered(input.orderId);
+            return await getOrderService().markOrderAsDelivered(input.orderId);
           case "cancelled":
-            return await orderService.cancelOrder(input.orderId);
+            return await getOrderService().cancelOrder(input.orderId);
           default:
             throw new Error("Invalid status");
         }
@@ -282,7 +289,7 @@ export const marketplaceRouter = router({
         })
       )
       .mutation(async ({ input }) => {
-        return await paymentService.generatePixQrCode(input);
+        return await getPaymentService().generatePixQrCode(input);
       }),
 
     processCardPayment: protectedProcedure
@@ -295,13 +302,13 @@ export const marketplaceRouter = router({
         })
       )
       .mutation(async ({ input }) => {
-        return await paymentService.processCardPayment(input);
+        return await getPaymentService().processCardPayment(input);
       }),
 
     verifyPaymentStatus: protectedProcedure
       .input(z.string())
       .query(async ({ input }) => {
-        const isVerified = await paymentService.verifyPaymentStatus(input);
+        const isVerified = await getPaymentService().verifyPaymentStatus(input);
         return { verified: isVerified };
       }),
   }),
@@ -319,7 +326,7 @@ export const marketplaceRouter = router({
           throw new Error("Unauthorized");
         }
 
-        const products = await productService.getActiveProducts();
+        const products = await getProductService().getActiveProducts();
         await channelPostingService.postProductShowcase({
           guildId: input.guildId,
           showcaseChannelId: input.showcaseChannelId,
@@ -382,7 +389,7 @@ export const marketplaceRouter = router({
         }
 
         const products = await Promise.all(
-          input.productIds.map((id) => productService.getProductById(id))
+          input.productIds.map((id) => getProductService().getProductById(id))
         );
 
         const promotionProducts = products
@@ -419,7 +426,7 @@ export const marketplaceRouter = router({
           throw new Error("Unauthorized");
         }
 
-        const product = await productService.getProductById(input.productId);
+        const product = await getProductService().getProductById(input.productId);
         if (!product) {
           throw new Error("Product not found");
         }

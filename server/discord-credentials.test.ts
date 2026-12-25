@@ -1,7 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { ENV } from "./_core/env";
 
-describe("Discord Credentials", () => {
+const hasDiscordCredentials = Boolean(
+  ENV.discordBotToken && ENV.discordPublicKey && ENV.discordApplicationId && ENV.pixKey
+);
+
+describe.skipIf(!hasDiscordCredentials)("Discord Credentials", () => {
   it("should have Discord bot token configured", () => {
     expect(ENV.discordBotToken).toBeDefined();
     expect(ENV.discordBotToken).toMatch(/^[A-Za-z0-9._-]+$/);

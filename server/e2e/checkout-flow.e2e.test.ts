@@ -6,7 +6,7 @@ import { PaymentService } from "../domain/services/PaymentService";
 import { CartService } from "../domain/services/CartService";
 import { setupDependencyInjection } from "../infrastructure/di/container";
 
-describe("E2E: Checkout Flow - Pagamentos", () => {
+describe.skipIf(!process.env.STRIPE_SECRET_KEY || !process.env.DATABASE_URL)("E2E: Checkout Flow - Pagamentos", () => {
   let orderService: OrderService;
   let paymentService: PaymentService;
   let cartService: CartService;
