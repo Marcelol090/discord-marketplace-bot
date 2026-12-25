@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { DigitalDeliveryService } from "./DigitalDeliveryService";
 import axios from "axios";
+import { storageGet } from "../../storage";
 
 // Mock axios
 vi.mock("axios");
@@ -20,8 +21,13 @@ describe("DigitalDeliveryService", () => {
   const mockProductName = "Hunt Grande com Border";
 
   beforeEach(() => {
+    vi.resetAllMocks();
+    (storageGet as any).mockResolvedValue({
+      url: "https://storage.example.com/file.otbm",
+      key: "test-key",
+    });
     service = new DigitalDeliveryService();
-    vi.clearAllMocks();
+    (service as any).botToken = "test-bot-token";
   });
 
   describe("deliverDigitalAsset", () => {
@@ -56,9 +62,7 @@ describe("DigitalDeliveryService", () => {
     });
 
     it("should return false if bot token is not configured", async () => {
-      // Temporarily override the bot token
-      const originalToken = process.env.DISCORD_BOT_TOKEN;
-      delete process.env.DISCORD_BOT_TOKEN;
+      (service as any).botToken = "";
 
       const result = await service.deliverDigitalAsset(
         mockDiscordUserId,
@@ -69,10 +73,6 @@ describe("DigitalDeliveryService", () => {
 
       expect(result).toBe(false);
 
-      // Restore original token
-      if (originalToken) {
-        process.env.DISCORD_BOT_TOKEN = originalToken;
-      }
     });
   });
 
